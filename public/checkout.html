@@ -156,6 +156,7 @@ const statusEl = document.getElementById("status");
 let checkoutConfig = null;
 let googlePaySession = null;
 let pending = null;
+let sheetReportedError = false;
 
 document.getElementById("title").textContent = settings.title || "Sandbox checkout";
 document.title = settings.title || "Sandbox checkout";
@@ -199,7 +200,7 @@ async function api(path, options) {
     throw new Error("The payment server could not be reached.");
   }
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "The payment server rejected the request.");
+  if (!response.ok) throw new Error((body.error || "The payment server rejected the request.") + " (HTTP " + response.status + ")");
   return body;
 }
 
@@ -300,21 +301,37 @@ async function onPaymentAuthorized(paymentData) {
     await captureOrder(order);
     return {transactionState: "SUCCESS"};
   } catch (error) {
+    sheetReportedError = true;
     if (error.retry) showRetry(error.message);
-    else showStatus("error", error.message);
-    return {transactionState: "ERROR", error: {intent: "PAYMENT_AUTHORIZATION", message: error.message}};
+    else showStatus("error", error.message || "PayPal did not approve the payment.");
+    return {transactionState: "ERROR", error: {intent: "PAYMENT_AUTHORIZATION", message: error.message || "PayPal did not approve the payment."}};
   }
+}
+
+function googlePayDetail(error) {
+  const parts = [];
+  const sources = [error, error && error.error, error && error.details];
+  for (const source of sources) {
+    if (!source || typeof source !== "object") continue;
+    for (const key of ["statusCode", "statusMessage", "reason", "message", "name"]) {
+      const value = source[key];
+      if (typeof value === "string" && value && !parts.includes(key + ": " + value)) parts.push(key + ": " + value);
+    }
+  }
+  return parts.join(" · ");
 }
 
 function googlePayFailure(error) {
   const code = error && error.statusCode || "";
-  const message = error && error.statusMessage || "";
-  console.error("Google Pay", code, message);
-  if (code === "CANCELED") {
-    showStatus("info", "Payment cancelled.");
+  const message = error && (error.statusMessage || (!error.statusCode && error.message)) || "";
+  const detail = googlePayDetail(error);
+  console.error("Google Pay failure", detail || error);
+  if (code === "CANCELED" && !message) {
+    if (sheetReportedError) return;
+    showStatus("error", "Google Pay closed the window and did not send an error code to this page.", "statusCode: CANCELED. The reason is the message inside the Google window, such as OR_FPCR_06 or OR_BIBED_06.");
     return;
   }
-  showStatus("error", message || "Google Pay could not open a payment window.", code);
+  showStatus("error", message || "Google Pay could not open a payment window.", detail);
 }
 
 function paymentRequest(googlePay) {
@@ -393,6 +410,7 @@ async function boot() {
   }
   const button = paymentsClient.createButton({
     onClick: () => {
+      sheetReportedError = false;
       let pendingSheet;
       try {
         pendingSheet = paymentsClient.loadPaymentData(request);
