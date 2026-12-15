@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sandbox checkout</title>
+<!--
+  GHL: paste this page into a custom code element, or host it and link to it.
+  Set window.GHLPayPalCheckout before this file runs to point at the payment server.
+  The charged amount always comes from the server. Add the page origin to ALLOWED_ORIGINS.
+  Never put the PayPal client secret in this page.
+-->
+<script>
+window.GHLPayPalCheckout = Object.assign({
+  apiBase: "",
+  title: "Sandbox checkout",
+  description: "Pay with Google Pay. This is a PayPal sandbox test, so the payment sheet will not charge a real card."
+}, window.GHLPayPalCheckout || {});
+</script>
+<script src="https://pay.google.com/gp/p/js/pay.js"></script>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #f3efe7;
+    color: #1b2430;
+    font: 16px/1.5 "Segoe UI", sans-serif;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 7vw;
+    background: #1b2430;
+    color: #f6f1e8;
+  }
+  .brand { font-weight: 650; letter-spacing: -0.03em; }
+  .pill {
+    padding: 4px 10px;
+    border: 1px solid rgba(246, 241, 232, 0.35);
+    border-radius: 999px;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
+    gap: 28px;
+    width: min(980px, calc(100% - 32px));
+    margin: 36px auto 48px;
+  }
+  .summary, .pay {
+    background: #fffdf9;
+    border: 1px solid #e2d9cc;
+    border-radius: 18px;
+    padding: 32px;
+  }
+  .eyebrow {
+    margin: 0 0 10px;
+    color: #8a5a12;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0 0 10px;
+    font-family: Georgia, "Iowan Old Style", serif;
+    font-size: 40px;
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 1.05;
+  }
+  .lead { margin: 0 0 28px; max-width: 42ch; color: #5c6570; }
+  .amount {
+    margin: 0;
+    font-family: Georgia, "Iowan Old Style", serif;
+    font-size: 64px;
+    line-height: 0.95;
+    letter-spacing: -0.045em;
+  }
+  .currency { margin: 8px 0 28px; color: #5c6570; }
+  .facts { margin: 0; padding: 0; list-style: none; }
+  .facts li {
+    padding: 12px 0;
+    border-top: 1px solid #eee6db;
+    color: #3d4652;
+  }
+  h2 { margin: 0 0 8px; font-size: 22px; }
+  .pay-note { margin: 0 0 22px; color: #5c6570; }
+  #googlepay-button-container { min-height: 48px; }
+  #googlepay-button-container button { width: 100%; }
+  .status {
+    margin-top: 18px;
+    padding: 14px 16px;
+    border: 1px solid #e2d9cc;
+    border-radius: 12px;
+    background: #f7f4ee;
+  }
+  .status[data-tone="success"] { border-color: #b7d7c6; background: #eef6f1; color: #145c38; }
+  .status[data-tone="error"] { border-color: #e4c4c4; background: #fbf1f1; color: #8a2424; }
+  .status p { margin: 0; }
+  .status .detail { margin-top: 6px; font-size: 14px; }
+  button.retry {
+    margin-top: 12px;
+    padding: 8px 12px;
+    border: 1px solid currentColor;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  @media (max-width: 800px) {
+    .top { padding: 16px 20px; }
+    .layout { grid-template-columns: 1fr; margin-top: 20px; }
+    .summary, .pay { padding: 24px; }
+    h1 { font-size: 34px; }
+    .amount { font-size: 52px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Secure checkout</div>
+  <div class="pill">Sandbox test</div>
+</header>
+<main class="layout">
+  <section class="summary">
+    <p class="eyebrow">Google Pay</p>
+    <h1 id="title"></h1>
+    <p class="lead" id="description"></p>
+    <p class="amount" id="amount">$5,000.00</p>
+    <p class="currency" id="currency">USD</p>
+    <ul class="facts">
+      <li>The payment server sets this amount. The page cannot change it.</li>
+      <li>Google Pay opens in a test window and will not make a live charge.</li>
+      <li>Sign in with the Google account already open in this browser.</li>
+    </ul>
+  </section>
+  <section class="pay">
+    <h2>Complete payment</h2>
+    <p class="pay-note">Use the button below. This page shows success only after the sandbox server confirms the capture.</p>
+    <div id="googlepay-button-container"></div>
+    <div class="status" id="status" role="status" aria-live="polite" hidden></div>
+  </section>
+</main>
+<script>
+const settings = window.GHLPayPalCheckout;
+const apiBase = String(settings.apiBase || "").replace(/\/$/, "");
+const statusEl = document.getElementById("status");
+let checkoutConfig = null;
+let googlePaySession = null;
+let pending = null;
+
+document.getElementById("title").textContent = settings.title || "Sandbox checkout";
+document.title = settings.title || "Sandbox checkout";
+document.getElementById("description").textContent = settings.description || "";
+
+function money(amount, currency) {
+  return new Intl.NumberFormat("en-US", {style: "currency", currency: currency || "USD"}).format(Number(amount));
+}
+
+function showStatus(tone, message, detail) {
+  statusEl.hidden = false;
+  statusEl.dataset.tone = tone;
+  statusEl.replaceChildren();
+  const text = document.createElement("p");
+  text.textContent = message;
+  statusEl.append(text);
+  if (detail) {
+    const extra = document.createElement("p");
+    extra.className = "detail";
+    extra.textContent = detail;
+    statusEl.append(extra);
+  }
+  return statusEl;
+}
+
+function remember(order) {
+  pending = order;
+  sessionStorage.setItem("ghl-paypal-checkout", JSON.stringify(order));
+}
+
+function forget() {
+  pending = null;
+  sessionStorage.removeItem("ghl-paypal-checkout");
+}
+
+async function api(path, options) {
+  let response;
+  try {
+    response = await fetch(apiBase + path, options);
+  } catch {
+    throw new Error("The payment server could not be reached.");
+  }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "The payment server rejected the request.");
+  return body;
+}
+
+async function createOrder() {
+  const order = await api("/api/paypal/create-order", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: "{}"
+  });
+  if (!order.id || !order.proof) throw new Error("The payment server did not return a checkout authorization.");
+  remember(order);
+  return order;
+}
+
+async function orderStatus(order) {
+  return api("/api/paypal/order-status", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({id: order.id, proof: order.proof})
+  });
+}
+
+async function captureOrder(order) {
+  const result = await api("/api/paypal/capture-order", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({id: order.id, proof: order.proof})
+  });
+  if (!result.paid) {
+    const error = new Error("The payment was not captured.");
+    error.retry = true;
+    throw error;
+  }
+  forget();
+  showStatus("success", "Payment captured.", "Capture " + (result.captureId || result.id) + " for " + money(checkoutConfig.amount, checkoutConfig.currency) + ".");
+  return result;
+}
+
+function showRetry(message) {
+  const box = showStatus("error", message);
+  const button = document.createElement("button");
+  button.className = "retry";
+  button.type = "button";
+  button.textContent = "Retry capture";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await captureOrder(pending);
+    } catch (error) {
+      showRetry(error.message);
+    }
+  });
+  box.append(button);
+}
+
+function shifted(value) {
+  return value === "YES" || value === "POSSIBLE";
+}
+
+async function finishAuthentication(order) {
+  showStatus("info", "Your bank needs to verify this card. This page shows the final result.");
+  try {
+    if (typeof googlePaySession.initiatePayerAction !== "function") throw new Error("Card authentication is not available in this PayPal SDK.");
+    const action = await googlePaySession.initiatePayerAction({orderId: order.id});
+    const sdkShift = action && (action.liabilityShift || action.liability_shift);
+    const current = await orderStatus(order);
+    const shift = current.liabilityShift || sdkShift || null;
+    if (shift === "NO") {
+      forget();
+      showStatus("error", "The bank did not authenticate this card. The payment was not captured.");
+      return;
+    }
+    if (!shifted(shift) && current.status !== "APPROVED") {
+      showRetry("Card authentication did not approve the payment.");
+      return;
+    }
+    await captureOrder(order);
+  } catch (error) {
+    if (error.retry) showRetry(error.message);
+    else showStatus("error", error.message || "Card authentication was not completed.");
+  }
+}
+
+async function onPaymentAuthorized(paymentData) {
+  try {
+    const order = await createOrder();
+    const confirmation = await googlePaySession.confirmOrder({
+      orderId: order.id,
+      paymentMethodData: paymentData.paymentMethodData
+    });
+    if (confirmation.status === "PAYER_ACTION_REQUIRED") {
+      void finishAuthentication(order);
+      return {transactionState: "SUCCESS"};
+    }
+    if (confirmation.status !== "APPROVED") {
+      return {transactionState: "ERROR", error: {intent: "PAYMENT_AUTHORIZATION", message: "PayPal did not approve the payment."}};
+    }
+    await captureOrder(order);
+    return {transactionState: "SUCCESS"};
+  } catch (error) {
+    if (error.retry) showRetry(error.message);
+    else showStatus("error", error.message);
+    return {transactionState: "ERROR", error: {intent: "PAYMENT_AUTHORIZATION", message: error.message}};
+  }
+}
+
+function googlePayFailure(error) {
+  const code = error && error.statusCode || "";
+  const message = error && error.statusMessage || "";
+  console.error("Google Pay", code, message);
+  if (code === "CANCELED") {
+    showStatus("info", "Payment cancelled.");
+    return;
+  }
+  showStatus("error", message || "Google Pay could not open a payment window.", code);
+}
+
+function paymentRequest(googlePay) {
+  return {
+    apiVersion: googlePay.apiVersion,
+    apiVersionMinor: googlePay.apiVersionMinor,
+    allowedPaymentMethods: googlePay.allowedPaymentMethods,
+    merchantInfo: googlePay.merchantInfo,
+    transactionInfo: {
+      countryCode: googlePay.countryCode || "US",
+      currencyCode: checkoutConfig.currency,
+      totalPriceStatus: "FINAL",
+      totalPrice: checkoutConfig.amount
+    },
+    callbackIntents: ["PAYMENT_AUTHORIZATION"]
+  };
+}
+
+async function boot() {
+  checkoutConfig = await api("/api/paypal/config");
+  document.getElementById("amount").textContent = money(checkoutConfig.amount, checkoutConfig.currency);
+  document.getElementById("currency").textContent = checkoutConfig.currency;
+  if (checkoutConfig.mode !== "sandbox" || checkoutConfig.googlePayEnvironment !== "TEST") {
+    showStatus("error", "This checkout is locked to PayPal Sandbox.");
+    return;
+  }
+  if (!window.google || !google.payments || !google.payments.api) {
+    showStatus("error", "Google Pay did not load in this browser.");
+    return;
+  }
+  await new Promise((resolve, reject) => {
+    const sdk = document.createElement("script");
+    sdk.src = "https://www.sandbox.paypal.com/web-sdk/v6/core";
+    sdk.async = true;
+    sdk.onload = resolve;
+    sdk.onerror = () => reject(new Error("The PayPal sandbox SDK did not load."));
+    document.head.append(sdk);
+  });
+  const sdkInstance = await window.paypal.createInstance({
+    clientId: checkoutConfig.clientId,
+    components: ["googlepay-payments"],
+    pageType: "checkout"
+  });
+  const methods = await sdkInstance.findEligibleMethods({
+    currencyCode: checkoutConfig.currency,
+    countryCode: "US",
+    amount: checkoutConfig.amount
+  });
+  if (!methods.isEligible("googlepay")) {
+    showStatus("error", "Google Pay is not enabled for this sandbox account.");
+    return;
+  }
+  googlePaySession = sdkInstance.createGooglePayOneTimePaymentSession();
+  const googlePay = await api("/api/paypal/googlepay-config");
+  if (!googlePay.isEligible) {
+    showStatus("error", "Google Pay is not enabled for this sandbox account.");
+    return;
+  }
+  if (googlePay.merchantInfo?.merchantOrigin !== location.host) {
+    showStatus("error", "PayPal returned merchant origin " + (googlePay.merchantInfo?.merchantOrigin || "(missing)") + " for " + location.host + ".");
+    return;
+  }
+  const request = paymentRequest(googlePay);
+  const paymentsClient = new google.payments.api.PaymentsClient({
+    environment: "TEST",
+    paymentDataCallbacks: {onPaymentAuthorized}
+  });
+  const ready = await paymentsClient.isReadyToPay({
+    allowedPaymentMethods: request.allowedPaymentMethods,
+    apiVersion: request.apiVersion,
+    apiVersionMinor: request.apiVersionMinor
+  });
+  if (!ready.result) {
+    showStatus("error", "Google Pay is not available on this device.");
+    return;
+  }
+  const button = paymentsClient.createButton({
+    onClick: () => {
+      let pendingSheet;
+      try {
+        pendingSheet = paymentsClient.loadPaymentData(request);
+      } catch (error) {
+        googlePayFailure(error);
+        return;
+      }
+      pendingSheet.catch(googlePayFailure);
+    },
+    buttonType: "pay",
+    buttonColor: "black",
+    buttonSizeMode: "fill"
+  });
+  document.getElementById("googlepay-button-container").append(button);
+  const saved = sessionStorage.getItem("ghl-paypal-checkout");
+  if (saved) {
+    try {
+      pending = JSON.parse(saved);
+      showRetry("A previous checkout is still authorized. Retry capture if the bank already approved it.");
+    } catch {
+      forget();
+    }
+  }
+}
+
+boot().catch((error) => showStatus("error", error.message || "Checkout could not start."));
+</script>
+</body>
+</html>

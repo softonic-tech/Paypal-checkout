@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Pay diagnostic</title>
+<style>
+  body { margin: 0; font: 15px/1.45 "Segoe UI", sans-serif; background: #f4f1ea; color: #1c1915; }
+  main { max-width: 820px; margin: 24px auto; padding: 0 16px 40px; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  p { margin: 0 0 12px; }
+  button { margin: 0 8px 8px 0; padding: 8px 12px; font: inherit; cursor: pointer; }
+  pre { white-space: pre-wrap; background: #fffdf8; border: 1px solid #d9d3c7; padding: 12px; }
+  .pass { color: #145c38; }
+  .fail { color: #8a2424; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Google Pay sandbox diagnostic</h1>
+  <p>This page only opens the Google Pay sheet. It does not create or capture a PayPal order.</p>
+  <p id="mode"></p>
+  <div id="actions"></div>
+  <pre id="log">Loading…</pre>
+</main>
+<script src="https://pay.google.com/gp/p/js/pay.js"></script>
+<script>
+const sdkChoice = new URLSearchParams(location.search).get("sdk") === "v6" ? "v6" : "v5";
+const logEl = document.getElementById("log");
+const lines = [];
+let paypalConfig = null;
+let paymentRequest = null;
+
+function log(message, tone) {
+  lines.push((tone ? tone.toUpperCase() + " " : "") + message);
+  logEl.textContent = lines.join("\n");
+}
+
+function redact(value) {
+  return JSON.parse(JSON.stringify(value, (key, item) => {
+    if (key === "authJwt" || key === "clientId") return typeof item === "string" ? "[redacted " + item.length + " chars]" : item;
+    return item;
+  }));
+}
+
+function claims(jwt) {
+  try {
+    const payload = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(payload));
+  } catch {
+    return null;
+  }
+}
+
+function describeGoogleError(error) {
+  const statusCode = error && error.statusCode || "";
+  const statusMessage = error && error.statusMessage || (error && error.message) || String(error || "");
+  console.error("Google Pay diagnostic", {statusCode, statusMessage});
+  return (statusCode ? statusCode + ": " : "") + statusMessage;
+}
+
+async function loadConfig() {
+  const response = await fetch("/api/paypal/config");
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error || "Config request failed");
+  paypalConfig = body;
+  log((body.mode === "sandbox" ? "PASS" : "FAIL") + " server mode is " + body.mode);
+  log((body.googlePayEnvironment === "TEST" ? "PASS" : "FAIL") + " Google Pay environment from server is " + body.googlePayEnvironment);
+  log((body.currency === "USD" ? "PASS" : "FAIL") + " currency is " + body.currency);
+  log((body.amount === "5000.00" ? "PASS" : "FAIL") + " amount is " + body.amount);
+  log("PASS client id comes from /api/paypal/config (" + String(body.clientId || "").length + " characters)");
+  log((location.protocol === "https:" || location.hostname === "localhost" ? "PASS" : "FAIL") + " page context is " + location.protocol + "//" + location.host);
+  log((window.isSecureContext ? "PASS" : "FAIL") + " browser secure context is " + window.isSecureContext);
+  log((window.google && google.payments ? "PASS" : "FAIL") + " Google Pay pay.js loaded once: " + document.querySelectorAll('script[src*="pay.google.com"]').length);
+}
+
+function loadPayPalScript() {
+  const clientId = encodeURIComponent(paypalConfig.clientId);
+  const src = sdkChoice === "v5"
+    ? "https://www.paypal.com/sdk/js?client-id=" + clientId + "&currency=USD&buyer-country=US&components=googlepay"
+    : "https://www.sandbox.paypal.com/web-sdk/v6/core";
+  log("Loading " + sdkChoice + " script from " + src.split("?")[0]);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = true;
+    script.onload = () => resolve(src);
+    script.onerror = () => reject(new Error(sdkChoice + " PayPal script failed to load"));
+    document.head.append(script);
+  });
+}
+
+function summarize(request) {
+  const method = (request.allowedPaymentMethods || [])[0] || {};
+  const token = method.tokenizationSpecification || {};
+  const info = request.merchantInfo || {};
+  const decoded = info.authJwt ? claims(info.authJwt) : null;
+  log("merchantInfo keys: " + Object.keys(info).join(", "));
+  log("merchantOrigin: " + (info.merchantOrigin || "(missing)"));
+  log("merchantId prefix: " + (info.merchantId ? info.merchantId.slice(0, 4) : "(missing)"));
+  log("NOTE authJwt is " + (info.authJwt ? "present" : "not part of PayPal's official config"));
+  if (decoded) log("authJwt claims: origin=" + decoded.merchantOrigin + " merchant prefix=" + String(decoded.merchantId || "").slice(0, 4));
+  log("gateway: " + ((token.parameters && token.parameters.gateway) || "(missing)"));
+  log("gatewayMerchantId present: " + Boolean(token.parameters && token.parameters.gatewayMerchantId));
+  log("allowedAuthMethods: " + ((method.parameters && method.parameters.allowedAuthMethods || []).join(", ") || "(missing)"));
+  log("allowedCardNetworks: " + ((method.parameters && method.parameters.allowedCardNetworks || []).join(", ") || "(missing)"));
+  log("transactionInfo: " + JSON.stringify(request.transactionInfo));
+  log("callbackIntents: " + (request.callbackIntents || []).join(", "));
+  log("request:\n" + JSON.stringify(redact(request), null, 2));
+}
+
+function baseTransaction() {
+  return {
+    currencyCode: paypalConfig.currency,
+    countryCode: "US",
+    totalPriceStatus: "FINAL",
+    totalPrice: paypalConfig.amount
+  };
+}
+
+async function buildFromServer() {
+  const googlePay = await fetch("/api/paypal/googlepay-config").then(async (response) => {
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || "Google Pay config failed");
+    return body;
+  });
+  log((googlePay.isEligible ? "PASS" : "FAIL") + " PayPal GetGooglePayConfig isEligible=" + googlePay.isEligible);
+  log((googlePay.merchantInfo?.merchantOrigin === location.host ? "PASS" : "FAIL") + " merchantOrigin " + googlePay.merchantInfo?.merchantOrigin + " matches page host " + location.host);
+  return {
+    apiVersion: googlePay.apiVersion,
+    apiVersionMinor: googlePay.apiVersionMinor,
+    allowedPaymentMethods: googlePay.allowedPaymentMethods,
+    merchantInfo: googlePay.merchantInfo,
+    transactionInfo: {
+      countryCode: googlePay.countryCode || "US",
+      currencyCode: paypalConfig.currency,
+      totalPriceStatus: "FINAL",
+      totalPrice: paypalConfig.amount
+    },
+    callbackIntents: ["PAYMENT_AUTHORIZATION"]
+  };
+}
+
+async function buildV6() {
+  const sdkInstance = await window.paypal.createInstance({
+    clientId: paypalConfig.clientId,
+    components: ["googlepay-payments"],
+    pageType: "checkout"
+  });
+  const methods = await sdkInstance.findEligibleMethods({
+    currencyCode: paypalConfig.currency,
+    countryCode: "US",
+    amount: paypalConfig.amount
+  });
+  log((methods.isEligible("googlepay") ? "PASS" : "FAIL") + " v6 findEligibleMethods googlepay");
+  const eligibility = methods.getDetails("googlepay").config;
+  const session = sdkInstance.createGooglePayOneTimePaymentSession();
+  const formatted = session.formatConfigForPaymentRequest(eligibility);
+  log((formatted.merchantInfo && formatted.merchantInfo.authJwt ? "PASS" : "FAIL") + " v6 formatter keeps authJwt");
+  const request = {
+    apiVersion: formatted.apiVersion,
+    apiVersionMinor: formatted.apiVersionMinor,
+    allowedPaymentMethods: formatted.allowedPaymentMethods,
+    merchantInfo: {...formatted.merchantInfo, ...eligibility.merchantInfo},
+    transactionInfo: baseTransaction(),
+    callbackIntents: ["PAYMENT_AUTHORIZATION"]
+  };
+  if (formatted.countryCode) request.transactionInfo.countryCode = formatted.countryCode;
+  return {request};
+}
+
+function openSheet(request) {
+  const client = new google.payments.api.PaymentsClient({
+    environment: "TEST",
+    paymentDataCallbacks: {
+      onPaymentAuthorized: () => {
+        log("PASS onPaymentAuthorized ran. Payment data was not stored and no order was created.");
+        return {transactionState: "SUCCESS"};
+      }
+    }
+  });
+  let pending;
+  try {
+    pending = client.loadPaymentData(request);
+  } catch (error) {
+    log("FAIL loadPaymentData threw " + describeGoogleError(error), "fail");
+    return;
+  }
+  pending.then(() => {
+    log("PASS Google Pay sheet returned payment data. No order was created.");
+  }).catch((error) => {
+    log("FAIL Google Pay sheet " + describeGoogleError(error), "fail");
+  });
+}
+
+function addButton(label, request) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.addEventListener("click", () => {
+    log("Opening sheet: " + label);
+    openSheet(request);
+  });
+  document.getElementById("actions").append(button);
+}
+
+async function ready(request) {
+  const client = new google.payments.api.PaymentsClient({environment: "TEST"});
+  const result = await client.isReadyToPay({
+    apiVersion: request.apiVersion,
+    apiVersionMinor: request.apiVersionMinor,
+    allowedPaymentMethods: request.allowedPaymentMethods
+  });
+  log((result.result ? "PASS" : "FAIL") + " isReadyToPay result=" + result.result);
+}
+
+async function boot() {
+  document.getElementById("mode").textContent = sdkChoice === "v6"
+    ? "Comparing the v6 SDK, which sends the hostname without the port."
+    : "Using PayPal's official Google Pay config for this page host. Open ?sdk=v6 to compare the old hostname value.";
+  await loadConfig();
+  if (paypalConfig.mode !== "sandbox") throw new Error("Refusing to run because the server is not in sandbox mode.");
+  if (sdkChoice === "v6") {
+    await loadPayPalScript();
+    log("PASS PayPal scripts on page: " + document.querySelectorAll('script[src*="paypal.com"]').length);
+    paymentRequest = (await buildV6()).request;
+  } else {
+    log("PASS no extra PayPal browser SDK. Config is loaded through the sandbox server.");
+    paymentRequest = await buildFromServer();
+  }
+  summarize(paymentRequest);
+  await ready(paymentRequest);
+  addButton("Open PayPal config", paymentRequest);
+  const withoutMerchantId = JSON.parse(JSON.stringify(paymentRequest));
+  if (withoutMerchantId.merchantInfo) delete withoutMerchantId.merchantInfo.merchantId;
+  addButton("Open without merchantId", withoutMerchantId);
+  log("Ready. Click a button to open the sheet and record statusCode.");
+}
+
+boot().catch((error) => log("FAIL " + (error.message || String(error)), "fail"));
+</script>
+</body>
+</html>

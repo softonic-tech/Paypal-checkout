@@ -1,0 +1,12 @@
+import {randomUUID,createHmac,timingSafeEqual} from 'node:crypto';
+import {config} from '../config/env.js';
+import {paypal} from './paypal.js';
+import {HttpError} from '../middleware/errors.js';
+export function sign(id){return createHmac('sha256',config.secret).update('checkout:'+id).digest('hex');}
+export function verify(id,proof){if(!config.secret || typeof id!=='string'||! /^[A-Z0-9]{10,32}$/.test(id)||typeof proof!=='string'||! /^[a-f0-9]{64}$/.test(proof)||!timingSafeEqual(Buffer.from(sign(id),'hex'),Buffer.from(proof,'hex')))throw new HttpError(403,'Invalid checkout authorization');}
+export function validateOrder(order){const units=order.purchase_units;if(order.intent!=='CAPTURE'||units?.length!==1||units[0].reference_id!=='ghl-fixed-checkout'||units[0].amount?.value!==config.amount||units[0].amount?.currency_code!==config.currency)throw new HttpError(409,'Order does not match checkout configuration');}
+export function liabilityShift(order){return order.payment_source?.google_pay?.card?.authentication_result?.liability_shift||null;}
+export function assertLiability(order){if(liabilityShift(order)==='NO')throw new HttpError(409,'Payment authentication failed');}
+export async function createOrder(){const order=await paypal('/v2/checkout/orders',{method:'POST',requestId:randomUUID(),body:{intent:'CAPTURE',purchase_units:[{reference_id:'ghl-fixed-checkout',amount:{currency_code:config.currency,value:config.amount}}],payment_source:{google_pay:{attributes:{verification:{method:'SCA_WHEN_REQUIRED'}}}}}});return {id:order.id,proof:sign(order.id)};}
+export async function orderStatus(id,proof){verify(id,proof);const order=await paypal('/v2/checkout/orders/'+id);validateOrder(order);return {id,status:order.status,liabilityShift:liabilityShift(order)};}
+export async function captureOrder(id,proof){verify(id,proof);let order=await paypal('/v2/checkout/orders/'+id);validateOrder(order);if(order.status!=='COMPLETED'){assertLiability(order);if(order.status!=='APPROVED')throw new HttpError(409,'Order not approved');order=await paypal('/v2/checkout/orders/'+id+'/capture',{method:'POST',requestId:'capture-'+id,body:{}});}const capture=order.purchase_units?.[0]?.payments?.captures?.[0];return {id,status:order.status,captureId:capture?.id,paid:order.status==='COMPLETED'&&capture?.status==='COMPLETED'&&capture.amount?.value===config.amount&&capture.amount?.currency_code===config.currency};}
