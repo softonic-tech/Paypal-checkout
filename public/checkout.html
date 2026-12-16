@@ -144,7 +144,7 @@ window.GHLPayPalCheckout = Object.assign({
   </section>
   <section class="pay">
     <h2>Complete payment</h2>
-    <p class="pay-note">Use the button below. This page shows success only after the sandbox server confirms the capture.</p>
+    <p class="pay-note">In the Google Pay test window, choose <strong>Test card: Mastercard</strong>. Frictionless HK: Mastercard is rejected by the PayPal sandbox. This page shows success only after the sandbox server confirms the capture.</p>
     <div id="googlepay-button-container"></div>
     <div class="status" id="status" role="status" aria-live="polite" hidden></div>
   </section>
@@ -302,18 +302,21 @@ async function onPaymentAuthorized(paymentData) {
     return {transactionState: "SUCCESS"};
   } catch (error) {
     sheetReportedError = true;
-    if (error.retry) showRetry(error.message);
-    else showStatus("error", error.message || "PayPal did not approve the payment.");
-    return {transactionState: "ERROR", error: {intent: "PAYMENT_AUTHORIZATION", message: error.message || "PayPal did not approve the payment."}};
+    const message = error.message || "PayPal did not approve the payment.";
+    const detail = [safeErrorDetail(error), validationHint(message)].filter(Boolean).join(" ");
+    console.error("PayPal confirm failed", detail || message);
+    if (error.retry) showRetry(message);
+    else showStatus("error", message, detail);
+    return {transactionState: "ERROR", error: {intent: "PAYMENT_AUTHORIZATION", message}};
   }
 }
 
-function googlePayDetail(error) {
+function safeErrorDetail(error) {
   const parts = [];
-  const sources = [error, error && error.error, error && error.details];
+  const sources = [error, error && error.cause, error && error.data, error && error.error, error && error.details];
   for (const source of sources) {
     if (!source || typeof source !== "object") continue;
-    for (const key of ["statusCode", "statusMessage", "reason", "message", "name"]) {
+    for (const key of ["errorName", "name", "paypalDebugId", "debug_id", "statusCode", "statusMessage", "reason"]) {
       const value = source[key];
       if (typeof value === "string" && value && !parts.includes(key + ": " + value)) parts.push(key + ": " + value);
     }
@@ -321,11 +324,18 @@ function googlePayDetail(error) {
   return parts.join(" · ");
 }
 
+function validationHint(message) {
+  if (typeof message === "string" && message.includes("APPROVE_GOOGLE_PAY_VALIDATION_ERROR")) {
+    return "Choose Test card: Mastercard in the Google Pay window. Frictionless HK: Mastercard cannot be approved in the PayPal sandbox.";
+  }
+  return "";
+}
+
 function googlePayFailure(error) {
   const code = error && error.statusCode || "";
   const message = error && (error.statusMessage || (!error.statusCode && error.message)) || "";
-  const detail = googlePayDetail(error);
-  console.error("Google Pay failure", detail || error);
+  const detail = safeErrorDetail(error);
+  console.error("Google Pay failure", detail || message || code);
   if (code === "CANCELED" && !message) {
     if (sheetReportedError) return;
     showStatus("error", "Google Pay closed the window and did not send an error code to this page.", "statusCode: CANCELED. The reason is the message inside the Google window, such as OR_FPCR_06 or OR_BIBED_06.");
