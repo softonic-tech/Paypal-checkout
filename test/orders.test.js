@@ -1,3 +1,21 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {validateOrder,verify,assertLiability} from '../src/services/orders.js';import {pageHost} from '../src/services/paypal.js';
-import {deploymentOrigins} from '../src/config/env.js';import {config} from '../src/config/env.js';
-test('valid fixed order',()=>assert.doesNotThrow(()=>validateOrder({intent:'CAPTURE',purchase_units:[{reference_id:'ghl-fixed-checkout',amount:{value:config.amount,currency_code:config.currency}}]})));test('reject altered amount',()=>assert.throws(()=>validateOrder({intent:'CAPTURE',purchase_units:[{reference_id:'ghl-fixed-checkout',amount:{value:'0.01',currency_code:config.currency}}]})));test('reject invalid proof',()=>assert.throws(()=>verify('bad','bad')));test('reject failed authentication',()=>assert.throws(()=>assertLiability({payment_source:{google_pay:{card:{authentication_result:{liability_shift:'NO'}}}}})));test('allow shifted authentication',()=>assert.doesNotThrow(()=>assertLiability({payment_source:{google_pay:{card:{authentication_result:{liability_shift:'POSSIBLE'}}}}})));test('page host keeps the port',()=>assert.equal(pageHost('http://localhost:5000',undefined,['http://localhost:5000'],'localhost'),'localhost:5000'));test('reject unlisted origin',()=>assert.throws(()=>pageHost('https://evil.example',undefined,['http://localhost:5000'],'localhost')));test('vercel host is allowed over https',()=>assert.deepEqual(deploymentOrigins('http://localhost:5000',{VERCEL_URL:'checkout-abc.vercel.app'}),['http://localhost:5000','https://checkout-abc.vercel.app']));
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateOrder,verify,assertLiability,signService,verifyServiceToken} from '../src/services/orders.js';
+import {pageHost} from '../src/services/paypal.js';
+import {deploymentOrigins} from '../src/config/env.js';
+import {findService,requireService,readCustomer} from '../src/services/catalog.js';
+
+const inspection = findService('sample-inspection');
+test('valid catalog order',()=>assert.equal(validateOrder({intent:'CAPTURE',purchase_units:[{reference_id:inspection.id,amount:{value:inspection.price,currency_code:'USD'}}]}).id,inspection.id));
+test('reject altered amount',()=>assert.throws(()=>validateOrder({intent:'CAPTURE',purchase_units:[{reference_id:inspection.id,amount:{value:'0.01',currency_code:'USD'}}]})));
+test('reject unknown service',()=>assert.throws(()=>requireService('not-a-service')));
+test('reject missing customer',()=>assert.throws(()=>readCustomer({customerName:'A',customerEmail:'bad'})));
+test('accept customer details',()=>assert.deepEqual(readCustomer({customerName:'Alex Rivera',customerEmail:'alex@example.com'}),{name:'Alex Rivera',email:'alex@example.com'}));
+test('signed service link',()=>assert.equal(verifyServiceToken(inspection.id,signService(inspection.id)).price,'149.00'));
+test('reject forged service link',()=>assert.throws(()=>verifyServiceToken(inspection.id,'0'.repeat(64))));
+test('reject invalid proof',()=>assert.throws(()=>verify('bad','bad')));
+test('reject failed authentication',()=>assert.throws(()=>assertLiability({payment_source:{google_pay:{card:{authentication_result:{liability_shift:'NO'}}}}})));
+test('allow shifted authentication',()=>assert.doesNotThrow(()=>assertLiability({payment_source:{google_pay:{card:{authentication_result:{liability_shift:'POSSIBLE'}}}}})));
+test('page host keeps the port',()=>assert.equal(pageHost('http://localhost:5000',undefined,['http://localhost:5000'],'localhost'),'localhost:5000'));
+test('reject unlisted origin',()=>assert.throws(()=>pageHost('https://evil.example',undefined,['http://localhost:5000'],'localhost')));
+test('vercel host is allowed over https',()=>assert.deepEqual(deploymentOrigins('http://localhost:5000',{VERCEL_URL:'checkout-abc.vercel.app'}),['http://localhost:5000','https://checkout-abc.vercel.app']));

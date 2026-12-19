@@ -3,152 +3,110 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sandbox checkout</title>
-<!--
-  GHL: paste this page into a custom code element, or host it and link to it.
-  Set window.GHLPayPalCheckout before this file runs to point at the payment server.
-  The charged amount always comes from the server. Add the page origin to ALLOWED_ORIGINS.
-  Never put the PayPal client secret in this page.
--->
+<title>Checkout · Multifam Home H&amp;A LLC</title>
 <script>
-window.GHLPayPalCheckout = Object.assign({
-  apiBase: "",
-  title: "Sandbox checkout",
-  description: "Pay with Google Pay. This is a PayPal sandbox test, so the payment sheet will not charge a real card."
-}, window.GHLPayPalCheckout || {});
+window.GHLPayPalCheckout = Object.assign({apiBase: ""}, window.GHLPayPalCheckout || {});
 </script>
 <script src="https://pay.google.com/gp/p/js/pay.js"></script>
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    background: #f3efe7;
-    color: #1b2430;
-    font: 16px/1.5 "Segoe UI", sans-serif;
-  }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    padding: 18px 7vw;
-    background: #1b2430;
-    color: #f6f1e8;
-  }
-  .brand { font-weight: 650; letter-spacing: -0.03em; }
-  .pill {
-    padding: 4px 10px;
-    border: 1px solid rgba(246, 241, 232, 0.35);
-    border-radius: 999px;
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  .layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
-    gap: 28px;
-    width: min(980px, calc(100% - 32px));
-    margin: 36px auto 48px;
-  }
-  .summary, .pay {
-    background: #fffdf9;
-    border: 1px solid #e2d9cc;
-    border-radius: 18px;
-    padding: 32px;
-  }
-  .eyebrow {
-    margin: 0 0 10px;
-    color: #8a5a12;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  h1 {
-    margin: 0 0 10px;
-    font-family: Georgia, "Iowan Old Style", serif;
-    font-size: 40px;
-    font-weight: 500;
-    letter-spacing: -0.04em;
-    line-height: 1.05;
-  }
-  .lead { margin: 0 0 28px; max-width: 42ch; color: #5c6570; }
-  .amount {
-    margin: 0;
-    font-family: Georgia, "Iowan Old Style", serif;
-    font-size: 64px;
-    line-height: 0.95;
-    letter-spacing: -0.045em;
-  }
-  .currency { margin: 8px 0 28px; color: #5c6570; }
-  .facts { margin: 0; padding: 0; list-style: none; }
-  .facts li {
-    padding: 12px 0;
-    border-top: 1px solid #eee6db;
-    color: #3d4652;
-  }
-  h2 { margin: 0 0 8px; font-size: 22px; }
-  .pay-note { margin: 0 0 22px; color: #5c6570; }
+  body { margin: 0; min-height: 100vh; background: #f4f1ea; color: #1c2430; font: 16px/1.5 "Segoe UI", sans-serif; }
+  a { color: #1c4d3a; }
+  .top, .foot { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 18px 6vw; }
+  .top { background: #1c2430; color: #f7f3eb; }
+  .brand { font-weight: 700; letter-spacing: -0.03em; }
+  .pill { border: 1px solid rgba(247,243,235,.35); border-radius: 999px; padding: 4px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 24px; width: min(1080px, calc(100% - 32px)); margin: 28px auto; }
+  .card { background: #fffdf9; border: 1px solid #e3dacd; border-radius: 18px; padding: 28px; }
+  .eyebrow { margin: 0 0 8px; color: #8a5a12; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { margin: 0 0 8px; font-family: Georgia, serif; font-size: 36px; font-weight: 500; letter-spacing: -.03em; }
+  h2 { margin: 0 0 12px; font-size: 22px; }
+  .lead, .note { color: #5c6570; }
+  .services { display: grid; gap: 12px; margin: 20px 0 0; }
+  .service { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding: 14px; border: 1px solid #e3dacd; border-radius: 14px; cursor: pointer; }
+  .service[aria-checked="true"] { border-color: #1c4d3a; background: #f3f8f5; }
+  .service strong { display: block; }
+  .service span { color: #5c6570; font-size: 14px; }
+  .price { font-weight: 700; white-space: nowrap; }
+  label { display: block; margin: 14px 0 6px; font-weight: 650; }
+  input { width: 100%; padding: 10px 12px; border: 1px solid #d5cbbd; border-radius: 10px; font: inherit; background: #fff; }
+  .summary-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #eee6db; }
+  .total { font-family: Georgia, serif; font-size: 32px; }
+  .share { margin-top: 12px; }
+  button.share, button.copy { border: 1px solid #1c2430; background: transparent; border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; }
+  .diagnostic { margin: 0 0 14px; color: #5c6570; font-size: 14px; }
   #googlepay-button-container { min-height: 48px; }
   #googlepay-button-container button { width: 100%; }
-  .status {
-    margin-top: 18px;
-    padding: 14px 16px;
-    border: 1px solid #e2d9cc;
-    border-radius: 12px;
-    background: #f7f4ee;
-  }
+  .status { margin-top: 16px; padding: 14px 16px; border: 1px solid #e3dacd; border-radius: 12px; background: #f7f4ee; }
   .status[data-tone="success"] { border-color: #b7d7c6; background: #eef6f1; color: #145c38; }
   .status[data-tone="error"] { border-color: #e4c4c4; background: #fbf1f1; color: #8a2424; }
   .status p { margin: 0; }
   .status .detail { margin-top: 6px; font-size: 14px; }
-  button.retry {
-    margin-top: 12px;
-    padding: 8px 12px;
-    border: 1px solid currentColor;
-    border-radius: 8px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-  }
+  button.retry { margin-top: 12px; padding: 8px 12px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .confirm { width: min(640px, calc(100% - 32px)); margin: 36px auto; }
+  .confirm dl { display: grid; grid-template-columns: 160px 1fr; gap: 8px 16px; }
+  .confirm dt { color: #5c6570; }
+  .foot { color: #5c6570; font-size: 14px; }
+  .foot nav { display: flex; gap: 16px; flex-wrap: wrap; }
+  [hidden] { display: none !important; }
   @media (max-width: 800px) {
-    .top { padding: 16px 20px; }
-    .layout { grid-template-columns: 1fr; margin-top: 20px; }
-    .summary, .pay { padding: 24px; }
-    h1 { font-size: 34px; }
-    .amount { font-size: 52px; }
+    .top, .foot { padding: 16px 20px; flex-wrap: wrap; }
+    .layout { grid-template-columns: 1fr; }
+    .card { padding: 20px; }
+    h1 { font-size: 30px; }
+    .service { grid-template-columns: auto 1fr; }
+    .price { grid-column: 2; }
+    .confirm dl { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
 <header class="top">
-  <div class="brand">Secure checkout</div>
+  <div class="brand">Multifam Home H&amp;A LLC</div>
   <div class="pill">Sandbox test</div>
 </header>
-<main class="layout">
-  <section class="summary">
-    <p class="eyebrow">Google Pay</p>
-    <h1 id="title"></h1>
-    <p class="lead" id="description"></p>
-    <p class="amount" id="amount">$5,000.00</p>
-    <p class="currency" id="currency">USD</p>
-    <ul class="facts">
-      <li>The payment server sets this amount. The page cannot change it.</li>
-      <li>Google Pay opens in a test window and will not make a live charge.</li>
-      <li>Sign in with the Google account already open in this browser.</li>
-    </ul>
+<main id="checkout" class="layout">
+  <section class="card">
+    <p class="eyebrow">Sample catalog</p>
+    <h1>Choose a service</h1>
+    <p class="lead">These services and prices are sandbox samples until the catalog is confirmed. The payment server sets the charge.</p>
+    <div id="services" class="services" role="radiogroup" aria-label="Sample services"></div>
   </section>
-  <section class="pay">
-    <h2>Complete payment</h2>
-    <p class="pay-note">In the Google Pay test window, choose <strong>Test card: Mastercard</strong>. Frictionless HK: Mastercard is rejected by the PayPal sandbox. This page shows success only after the sandbox server confirms the capture.</p>
+  <section class="card">
+    <h2>Order summary</h2>
+    <div class="summary-row"><span id="summary-service">Select a service</span><span id="summary-price">—</span></div>
+    <div class="summary-row"><strong>Total</strong><strong class="total" id="summary-total">—</strong></div>
+    <p class="note" id="currency">USD</p>
+    <label for="customer-name">Customer name</label>
+    <input id="customer-name" name="customerName" autocomplete="name" maxlength="80">
+    <label for="customer-email">Customer email</label>
+    <input id="customer-email" name="customerEmail" type="email" autocomplete="email" maxlength="120">
+    <p class="share"><button class="copy" id="copy-link" type="button">Copy checkout link</button></p>
+    <p class="note">In the Google Pay test window, choose <strong>Test card: Mastercard</strong>. This page shows success only after the sandbox server confirms the capture.</p>
+    <div id="bnpl-diagnostic" class="diagnostic" hidden></div>
     <div id="googlepay-button-container"></div>
     <div class="status" id="status" role="status" aria-live="polite" hidden></div>
   </section>
 </main>
+<section id="confirmation" class="card confirm" hidden>
+  <p class="eyebrow">Payment confirmed</p>
+  <h1>Thank you</h1>
+  <p class="lead">The sandbox server confirmed this capture.</p>
+  <dl>
+    <dt>Transaction ID</dt><dd id="confirm-id"></dd>
+    <dt>Service</dt><dd id="confirm-service"></dd>
+    <dt>Amount paid</dt><dd id="confirm-amount"></dd>
+  </dl>
+</section>
+<footer class="foot">
+  <div>Multifam Home H&amp;A LLC · <a href="https://paypal-checkout-two.vercel.app/">paypal-checkout-two.vercel.app</a></div>
+  <nav>
+    <a href="/support.html">Customer support</a>
+    <a href="/privacy.html">Privacy policy</a>
+    <a href="/terms.html">Terms</a>
+  </nav>
+</footer>
 <script>
 const settings = window.GHLPayPalCheckout;
 const apiBase = String(settings.apiBase || "").replace(/\/$/, "");
@@ -157,10 +115,11 @@ let checkoutConfig = null;
 let googlePaySession = null;
 let pending = null;
 let sheetReportedError = false;
-
-document.getElementById("title").textContent = settings.title || "Sandbox checkout";
-document.title = settings.title || "Sandbox checkout";
-document.getElementById("description").textContent = settings.description || "";
+let selectedFinancing = null;
+let catalog = null;
+let selectedService = null;
+let googlePayConfig = null;
+let currentRequest = null;
 
 function money(amount, currency) {
   return new Intl.NumberFormat("en-US", {style: "currency", currency: currency || "USD"}).format(Number(amount));
@@ -204,13 +163,71 @@ async function api(path, options) {
   return body;
 }
 
+function customer() {
+  return {
+    customerName: document.getElementById("customer-name").value.trim(),
+    customerEmail: document.getElementById("customer-email").value.trim()
+  };
+}
+
+function customerReady() {
+  const details = customer();
+  return details.customerName.length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.customerEmail);
+}
+
+function renderSummary() {
+  const name = selectedService ? selectedService.name : "Select a service";
+  const price = selectedService ? money(selectedService.price, selectedService.currency) : "—";
+  document.getElementById("summary-service").textContent = name;
+  document.getElementById("summary-price").textContent = price;
+  document.getElementById("summary-total").textContent = price;
+  document.getElementById("currency").textContent = selectedService ? selectedService.currency : "USD";
+  if (currentRequest && selectedService) currentRequest.transactionInfo.totalPrice = selectedService.price;
+}
+
+function selectService(service) {
+  selectedService = service;
+  for (const button of document.querySelectorAll(".service")) {
+    button.setAttribute("aria-checked", button.dataset.id === service.id ? "true" : "false");
+  }
+  renderSummary();
+  const url = new URL(location.href);
+  url.searchParams.set("service", service.id);
+  url.searchParams.set("token", service.token);
+  url.searchParams.delete("amount");
+  url.searchParams.delete("price");
+  history.replaceState(null, "", url);
+}
+
+function renderServices() {
+  const list = document.getElementById("services");
+  list.replaceChildren();
+  for (const service of catalog.services) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "service";
+    button.dataset.id = service.id;
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", "false");
+    button.innerHTML = "<span></span><span><strong></strong><span></span></span><span class=\"price\"></span>";
+    button.children[1].children[0].textContent = service.name;
+    button.children[1].children[1].textContent = service.description;
+    button.children[2].textContent = money(service.price, service.currency);
+    button.addEventListener("click", () => selectService(service));
+    list.append(button);
+  }
+}
+
 async function createOrder() {
+  if (!selectedService) throw new Error("Select a service before paying.");
+  if (!customerReady()) throw new Error("Enter the customer name and a valid email before paying.");
   const order = await api("/api/paypal/create-order", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: "{}"
+    body: JSON.stringify({serviceId: selectedService.id, ...customer()})
   });
   if (!order.id || !order.proof) throw new Error("The payment server did not return a checkout authorization.");
+  if (order.amount !== selectedService.price || order.currency !== selectedService.currency) throw new Error("The payment server returned a different amount than the selected service.");
   remember(order);
   return order;
 }
@@ -221,6 +238,15 @@ async function orderStatus(order) {
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({id: order.id, proof: order.proof})
   });
+}
+
+function showConfirmation(result) {
+  document.getElementById("checkout").hidden = true;
+  const panel = document.getElementById("confirmation");
+  panel.hidden = false;
+  document.getElementById("confirm-id").textContent = result.captureId || result.id;
+  document.getElementById("confirm-service").textContent = result.serviceName;
+  document.getElementById("confirm-amount").textContent = money(result.amount, result.currency);
 }
 
 async function captureOrder(order) {
@@ -235,7 +261,7 @@ async function captureOrder(order) {
     throw error;
   }
   forget();
-  showStatus("success", "Payment captured.", "Capture " + (result.captureId || result.id) + " for " + money(checkoutConfig.amount, checkoutConfig.currency) + ".");
+  showConfirmation(result);
   return result;
 }
 
@@ -284,8 +310,15 @@ async function finishAuthentication(order) {
   }
 }
 
+function noteFinancing(paymentData) {
+  const description = paymentData && paymentData.paymentMethodData && paymentData.paymentMethodData.description;
+  const match = typeof description === "string" ? description.match(/\b(Affirm|Klarna)\b/i) : null;
+  selectedFinancing = match ? match[1] : null;
+}
+
 async function onPaymentAuthorized(paymentData) {
   try {
+    noteFinancing(paymentData);
     const order = await createOrder();
     const confirmation = await googlePaySession.confirmOrder({
       orderId: order.id,
@@ -352,9 +385,9 @@ function paymentRequest(googlePay) {
     merchantInfo: googlePay.merchantInfo,
     transactionInfo: {
       countryCode: googlePay.countryCode || "US",
-      currencyCode: checkoutConfig.currency,
+      currencyCode: selectedService.currency,
       totalPriceStatus: "FINAL",
-      totalPrice: checkoutConfig.amount
+      totalPrice: selectedService.price
     },
     callbackIntents: ["PAYMENT_AUTHORIZATION"]
   };
@@ -362,12 +395,35 @@ function paymentRequest(googlePay) {
 
 async function boot() {
   checkoutConfig = await api("/api/paypal/config");
-  document.getElementById("amount").textContent = money(checkoutConfig.amount, checkoutConfig.currency);
-  document.getElementById("currency").textContent = checkoutConfig.currency;
   if (checkoutConfig.mode !== "sandbox" || checkoutConfig.googlePayEnvironment !== "TEST") {
     showStatus("error", "This checkout is locked to PayPal Sandbox.");
     return;
   }
+  catalog = await api("/api/paypal/catalog");
+  renderServices();
+  const params = new URLSearchParams(location.search);
+  if (params.has("amount") || params.has("price")) showStatus("info", "The amount in the link was ignored. The server sets the price.");
+  let initial = catalog.services[0];
+  if (params.get("service")) {
+    const linkedService = catalog.services.find(service => service.id === params.get("service"));
+    if (!linkedService) throw new Error("This checkout link does not match a service.");
+    if (params.get("token")) {
+      const linked = await api("/api/paypal/checkout-link?service=" + encodeURIComponent(params.get("service")) + "&token=" + encodeURIComponent(params.get("token")));
+      if (linked.serviceId !== linkedService.id) throw new Error("This checkout link does not match a service.");
+    }
+    initial = linkedService;
+  }
+  selectService(initial);
+  if (params.get("order") && params.get("proof")) {
+    const existing = await orderStatus({id: params.get("order"), proof: params.get("proof")});
+    const linkedService = catalog.services.find(service => service.id === existing.serviceId);
+    if (linkedService) selectService(linkedService);
+    showStatus("info", "This checkout link is for " + existing.serviceName + ".", "Order status: " + existing.status + ".");
+  }
+  document.getElementById("copy-link").addEventListener("click", async () => {
+    await navigator.clipboard.writeText(location.href);
+    showStatus("info", "Checkout link copied.");
+  });
   if (!window.google || !google.payments || !google.payments.api) {
     showStatus("error", "Google Pay did not load in this browser.");
     return;
@@ -386,33 +442,33 @@ async function boot() {
     pageType: "checkout"
   });
   const methods = await sdkInstance.findEligibleMethods({
-    currencyCode: checkoutConfig.currency,
+    currencyCode: selectedService.currency,
     countryCode: "US",
-    amount: checkoutConfig.amount
+    amount: selectedService.price
   });
   if (!methods.isEligible("googlepay")) {
     showStatus("error", "Google Pay is not enabled for this sandbox account.");
     return;
   }
   googlePaySession = sdkInstance.createGooglePayOneTimePaymentSession();
-  const googlePay = await api("/api/paypal/googlepay-config");
-  if (!googlePay.isEligible) {
+  googlePayConfig = await api("/api/paypal/googlepay-config");
+  if (!googlePayConfig.isEligible) {
     showStatus("error", "Google Pay is not enabled for this sandbox account.");
     return;
   }
-  if (googlePay.merchantInfo?.merchantOrigin !== location.host) {
-    showStatus("error", "PayPal returned merchant origin " + (googlePay.merchantInfo?.merchantOrigin || "(missing)") + " for " + location.host + ".");
+  if (googlePayConfig.merchantInfo?.merchantOrigin !== location.host) {
+    showStatus("error", "PayPal returned merchant origin " + (googlePayConfig.merchantInfo?.merchantOrigin || "(missing)") + " for " + location.host + ".");
     return;
   }
-  const request = paymentRequest(googlePay);
+  currentRequest = paymentRequest(googlePayConfig);
   const paymentsClient = new google.payments.api.PaymentsClient({
     environment: "TEST",
     paymentDataCallbacks: {onPaymentAuthorized}
   });
   const ready = await paymentsClient.isReadyToPay({
-    allowedPaymentMethods: request.allowedPaymentMethods,
-    apiVersion: request.apiVersion,
-    apiVersionMinor: request.apiVersionMinor
+    allowedPaymentMethods: currentRequest.allowedPaymentMethods,
+    apiVersion: currentRequest.apiVersion,
+    apiVersionMinor: currentRequest.apiVersionMinor
   });
   if (!ready.result) {
     showStatus("error", "Google Pay is not available on this device.");
@@ -421,9 +477,15 @@ async function boot() {
   const button = paymentsClient.createButton({
     onClick: () => {
       sheetReportedError = false;
+      if (!selectedService || !customerReady()) {
+        showStatus("error", "Select a service and enter the customer name and email before paying.");
+        return;
+      }
+      currentRequest.transactionInfo.totalPrice = selectedService.price;
+      currentRequest.transactionInfo.currencyCode = selectedService.currency;
       let pendingSheet;
       try {
-        pendingSheet = paymentsClient.loadPaymentData(request);
+        pendingSheet = paymentsClient.loadPaymentData(currentRequest);
       } catch (error) {
         googlePayFailure(error);
         return;
@@ -435,6 +497,19 @@ async function boot() {
     buttonSizeMode: "fill"
   });
   document.getElementById("googlepay-button-container").append(button);
+  try {
+    const diagnosis = await api("/api/paypal/bnpl-diagnostic?service=" + encodeURIComponent(selectedService.id));
+    const box = document.getElementById("bnpl-diagnostic");
+    box.hidden = false;
+    box.replaceChildren();
+    const summary = document.createElement("p");
+    summary.textContent = diagnosis.configurationEligible
+      ? "BNPL card configuration passes. Google has not verified merchant or customer eligibility in this test sheet."
+      : "BNPL configuration is missing: " + diagnosis.missingConfiguration.join(", ") + ".";
+    box.append(summary);
+  } catch {
+    /* The payment button stays available when the diagnostic cannot be loaded. */
+  }
   const saved = sessionStorage.getItem("ghl-paypal-checkout");
   if (saved) {
     try {
