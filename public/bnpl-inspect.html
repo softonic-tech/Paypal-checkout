@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BNPL inspection · Multifam Home H&amp;A LLC</title>
+<script src="https://pay.google.com/gp/p/js/pay.js"></script>
+<style>
+  body { margin: 0; background: #f4f1ea; color: #1c2430; font: 16px/1.5 "Segoe UI", sans-serif; }
+  main { width: min(720px, calc(100% - 32px)); margin: 40px auto; background: #fffdf9; border: 1px solid #e3dacd; border-radius: 18px; padding: 28px; }
+  a { color: #1c4d3a; }
+  .note { color: #5c6570; }
+  .amounts { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+  .amounts button { border: 1px solid #1c2430; background: transparent; border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; }
+  .amounts button[aria-pressed="true"] { background: #1c2430; color: #f7f3eb; }
+  #googlepay-button-container { min-height: 48px; margin-top: 16px; }
+  #googlepay-button-container button { width: 100%; }
+  .status { margin-top: 16px; padding: 14px 16px; border: 1px solid #e3dacd; border-radius: 12px; background: #f7f4ee; }
+</style>
+</head>
+<body>
+<main>
+  <p class="note">Restricted inspection · no order · no authorization · no capture</p>
+  <h1>Affirm and Klarna sheet check</h1>
+  <p>This page can open the Google Pay production payment sheet on the approved website. It does not create a PayPal order, confirm a Google Pay token, or capture a payment.</p>
+  <p class="note">Google confirmed merchant BCR2DN6D6LSMFTQR is eligible for Affirm and Klarna on paypal-checkout-two.vercel.app. PayPal is supported when it processes standard Google Pay PAN_ONLY Visa tokens. An eligible US customer and at least $35.00 are required.</p>
+  <div class="amounts" id="amounts" role="group" aria-label="Inspection amounts"></div>
+  <p>Selected inspection amount: <strong id="amount">$5,000.00</strong> USD.</p>
+  <div id="googlepay-button-container"></div>
+  <div class="status" id="status" role="status">Loading inspection settings.</div>
+  <p><a href="/checkout.html">Return to the sandbox checkout</a></p>
+</main>
+<script>
+const statusEl = document.getElementById("status");
+const approvedHost = "paypal-checkout-two.vercel.app";
+let selectedAmount = "5000.00";
+let paymentRequest = null;
+
+function show(message) {
+  statusEl.textContent = message;
+}
+
+function money(amount) {
+  return new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"}).format(Number(amount));
+}
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "The inspection server rejected the request.");
+  return body;
+}
+
+function providerFrom(paymentData) {
+  const description = paymentData && paymentData.paymentMethodData && paymentData.paymentMethodData.description;
+  const match = typeof description === "string" ? description.match(/\b(Affirm|Klarna)\b/i) : null;
+  return match ? match[1] : null;
+}
+
+function renderAmounts(amounts) {
+  const box = document.getElementById("amounts");
+  box.replaceChildren();
+  for (const amount of amounts) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = money(amount);
+    button.setAttribute("aria-pressed", amount === selectedAmount ? "true" : "false");
+    button.addEventListener("click", () => {
+      selectedAmount = amount;
+      document.getElementById("amount").textContent = money(amount);
+      if (paymentRequest) paymentRequest.transactionInfo.totalPrice = amount;
+      for (const item of box.querySelectorAll("button")) item.setAttribute("aria-pressed", item === button ? "true" : "false");
+    });
+    box.append(button);
+  }
+}
+
+async function boot() {
+  const settings = await api("/api/paypal/bnpl-inspect-config");
+  renderAmounts(settings.amounts || ["149.00", "275.00", "5000.00"]);
+  if (!settings.enabled) {
+    show("Inspection mode is off. The sandbox checkout is unchanged.");
+    return;
+  }
+  if (location.host !== approvedHost) {
+    show("Open this inspection page on https://paypal-checkout-two.vercel.app/bnpl-inspect.html. The production sheet is limited to the approved website.");
+    return;
+  }
+  if (settings.environment !== "PRODUCTION") {
+    show("Inspection mode is on, but GOOGLE_PAY_ENVIRONMENT is not PRODUCTION. The production sheet was not opened.");
+    return;
+  }
+  if (settings.merchantId !== "BCR2DN6D6LSMFTQR") {
+    show("The Google Pay merchant ID does not match the approved merchant.");
+    return;
+  }
+  if (!settings.ready || !settings.googlePay) {
+    show(settings.reason || "PayPal live gateway configuration is not ready.");
+    return;
+  }
+  if (settings.gateway !== "paypalppcp" && settings.gateway !== "paypal") {
+    show("Production inspection requires the PayPal live gateway. The sandbox gateway paypalsb was not used.");
+    return;
+  }
+  if (!window.google || !google.payments || !google.payments.api) {
+    show("Google Pay did not load in this browser.");
+    return;
+  }
+  const googlePay = settings.googlePay;
+  paymentRequest = {
+    apiVersion: googlePay.apiVersion,
+    apiVersionMinor: googlePay.apiVersionMinor,
+    allowedPaymentMethods: googlePay.allowedPaymentMethods,
+    merchantInfo: {
+      merchantId: settings.merchantId,
+      merchantName: settings.merchantName,
+      merchantOrigin: approvedHost
+    },
+    transactionInfo: {
+      countryCode: "US",
+      currencyCode: "USD",
+      totalPriceStatus: "FINAL",
+      totalPrice: selectedAmount
+    },
+    callbackIntents: ["PAYMENT_AUTHORIZATION"]
+  };
+  const paymentsClient = new google.payments.api.PaymentsClient({
+    environment: "PRODUCTION",
+    paymentDataCallbacks: {
+      onPaymentAuthorized: async (paymentData) => {
+        const provider = providerFrom(paymentData);
+        const cardNetwork = paymentData && paymentData.paymentMethodData && paymentData.paymentMethodData.info && paymentData.paymentMethodData.info.cardNetwork || null;
+        try {
+          await api("/api/paypal/bnpl-inspect-result", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-Bnpl-Inspect": "1"},
+            body: JSON.stringify({provider, cardNetwork: cardNetwork === "VISA" ? "VISA" : null, amount: selectedAmount})
+          });
+        } catch (error) {
+          show(error.message);
+        }
+        show(provider
+          ? provider + " was named in the Google Pay response. No PayPal order was created and no payment was captured."
+          : "The Google Pay response did not name Affirm or Klarna. No PayPal order was created and no payment was captured.");
+        return {transactionState: "ERROR", error: {intent: "PAYMENT_AUTHORIZATION", message: "Inspection only. No payment was authorized."}};
+      }
+    }
+  });
+  const ready = await paymentsClient.isReadyToPay({
+    allowedPaymentMethods: paymentRequest.allowedPaymentMethods,
+    apiVersion: paymentRequest.apiVersion,
+    apiVersionMinor: paymentRequest.apiVersionMinor
+  });
+  if (!ready.result) {
+    show("Google Pay is not available on this device.");
+    return;
+  }
+  const button = paymentsClient.createButton({
+    onClick: () => {
+      paymentRequest.transactionInfo.totalPrice = selectedAmount;
+      let pendingSheet;
+      try {
+        pendingSheet = paymentsClient.loadPaymentData(paymentRequest);
+      } catch (error) {
+        show(error.message || "Google Pay could not open the production sheet.");
+        return;
+      }
+      pendingSheet.catch((error) => {
+        show((error && (error.statusMessage || error.message)) || "The production sheet closed.");
+      });
+    },
+    buttonType: "plain",
+    buttonColor: "black",
+    buttonSizeMode: "fill"
+  });
+  document.getElementById("googlepay-button-container").append(button);
+  show("Production inspection is ready on the approved website. PayPal live gateway " + settings.gateway + " is in use. Look for Affirm or Klarna. Closing the sheet does not charge a card.");
+}
+
+boot().catch((error) => show(error.message || "Inspection could not start."));
+</script>
+</body>
+</html>
